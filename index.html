@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>指スト定跡</title>
+  <style>
+    :root {
+      --paper: #fff;
+      --ink: #000;
+      --line: #000;
+      --win: #ff2525;
+      --draw: #ffd600;
+      --loss: #1687ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      width: 100%;
+      min-height: 100%;
+      margin: 0;
+    }
+
+    body {
+      overflow: hidden;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: "BIZ UDPGothic", "Yu Gothic UI", "Hiragino Sans", system-ui, sans-serif;
+    }
+
+    .table-only {
+      width: 100vw;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 4px;
+    }
+
+    .matrix-only {
+      width: min(calc(100vw - 8px), calc(93.75svh - 7.5px));
+      height: min(calc(100svh - 8px), calc(106.6667vw - 8.5333px));
+      display: grid;
+      visibility: hidden;
+      grid-template-columns: repeat(15, minmax(0, 1fr));
+      grid-template-rows: repeat(16, minmax(0, 1fr));
+      gap: clamp(1px, .15vmin, 2px);
+      user-select: none;
+    }
+
+    .table-title {
+      grid-column: 1 / -1;
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      color: #000;
+      font-size: clamp(15px, 3vmin, 30px);
+      font-weight: 900;
+      line-height: 1;
+      text-align: center;
+      letter-spacing: .06em;
+    }
+
+    .table-axis,
+    .table-corner {
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      color: #000;
+      font-size: clamp(10px, 2.05vmin, 22px);
+      font-weight: 900;
+      line-height: 1;
+      text-align: center;
+      letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .table-corner {
+      font-size: clamp(9px, 1.8vmin, 20px);
+    }
+
+    .board-cell {
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      border: 1px solid rgba(0, 0, 0, .82);
+      border-radius: clamp(3px, .55vmin, 7px);
+      display: grid;
+      place-items: center;
+      color: #000;
+      cursor: pointer;
+      transition: filter 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .board-cell:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .board-cell:focus-visible {
+      outline: 3px solid #000;
+      outline-offset: 1px;
+      z-index: 2;
+    }
+
+    .board-cell.active {
+      box-shadow: inset 0 0 0 3px #000;
+    }
+
+    .state-win { background: var(--win); }
+    .state-draw { background: var(--draw); }
+    .state-loss { background: var(--loss); }
+
+    .move-card {
+      position: fixed;
+      z-index: 20;
+      left: 50%;
+      bottom: clamp(8px, 2.2vmin, 22px);
+      transform: translateX(-50%);
+      width: min(520px, calc(100vw - 16px));
+      max-height: calc(100svh - 16px);
+      overflow: hidden;
+      padding: 16px 48px 17px 18px;
+      border: 1px solid rgba(0, 0, 0, .82);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, .97);
+      box-shadow: 0 18px 55px rgba(0, 0, 0, .2);
+      backdrop-filter: blur(12px);
+    }
+
+    .move-card[hidden] { display: none; }
+
+    .move-close {
+      position: sticky;
+      z-index: 2;
+      top: -8px;
+      float: right;
+      width: 32px;
+      height: 32px;
+      margin: -8px -38px 0 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      color: #fff;
+      background: #000;
+      font: 700 20px / 1 system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .move-card h2 {
+      margin: 0;
+      color: #000;
+      font-size: clamp(18px, 4.5vw, 26px);
+      line-height: 1.25;
+      letter-spacing: -.035em;
+    }
+
+    .move-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .move-position {
+      color: rgba(0, 0, 0, .68);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .02em;
+    }
+
+    .outcome-badge {
+      flex: 0 0 auto;
+      padding: 4px 9px;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .outcome-badge.win { color: #b50000; background: #ffdddd; }
+    .outcome-badge.draw { color: #715800; background: #ffe86a; }
+    .outcome-badge.loss { color: #075fab; background: #e3f1ff; }
+
+    .move-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 13px;
+    }
+
+    .terminal-note {
+      padding: 14px;
+      border: 1px solid rgba(0, 0, 0, .24);
+      border-radius: 11px;
+      background: #f4f4f4;
+      font-size: 14px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .move-row {
+      display: grid;
+      gap: 5px;
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid rgba(0, 0, 0, .24);
+      border-radius: 11px;
+      color: #000;
+      background: #fff;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .move-row:hover {
+      border-color: rgba(0, 0, 0, .55);
+      background: #f6f6f6;
+    }
+
+    .move-row:focus-visible {
+      outline: 2px solid #000;
+      outline-offset: 1px;
+    }
+
+    .terminal-move {
+      cursor: default;
+      background: #f4f4f4;
+    }
+
+    .terminal-move:hover {
+      border-color: rgba(0, 0, 0, .24);
+      background: #f4f4f4;
+    }
+
+    .move-name {
+      min-width: 0;
+      font-size: 14px;
+      font-weight: 900;
+      line-height: 1.25;
+    }
+
+    .move-transition {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px;
+      color: rgba(0, 0, 0, .66);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 430px) {
+      .move-card { padding-left: 13px; }
+      .move-row { padding: 8px; }
+      .move-name { font-size: 13px; }
+      .move-transition { font-size: 10px; }
+    }
+
+    @media (max-height: 700px) {
+      .move-card {
+        bottom: 4px;
+        max-height: calc(100svh - 8px);
+        padding: 10px 40px 10px 12px;
+        border-radius: 14px;
+      }
+
+      .move-close {
+        top: -4px;
+        width: 28px;
+        height: 28px;
+        margin: -4px -32px 0 0;
+        font-size: 18px;
+      }
+
+      .move-card h2 {
+        font-size: 18px;
+        line-height: 1.15;
+      }
+
+      .move-meta { gap: 8px; }
+      .move-position { font-size: 10px; line-height: 1.1; }
+      .outcome-badge { padding: 2px 6px; font-size: 10px; }
+      .move-list { gap: 4px; margin-top: 6px; }
+      .terminal-note { padding: 8px; font-size: 12px; }
+      .move-row { gap: 2px; padding: 5px 7px; border-radius: 8px; }
+      .move-name { font-size: 12px; line-height: 1.1; }
+      .move-transition { gap: 3px; font-size: 9.5px; line-height: 1.15; }
+    }
+
+    @media (max-height: 400px) {
+      .move-card {
+        padding: 5px 34px 5px 7px;
+        border-radius: 10px;
+      }
+
+      .move-close {
+        top: -1px;
+        width: 24px;
+        height: 24px;
+        margin: -1px -29px 0 0;
+        font-size: 16px;
+      }
+
+      .move-card h2 { font-size: 15px; line-height: 1.05; }
+      .move-position { font-size: 9px; }
+      .outcome-badge { padding: 1px 5px; font-size: 8.5px; }
+      .move-list { gap: 2px; margin-top: 3px; }
+      .terminal-note { padding: 5px; font-size: 10px; }
+      .move-row { gap: 1px; padding: 3px 5px; border-radius: 6px; }
+      .move-name { font-size: 10.5px; line-height: 1.05; }
+      .move-transition { gap: 2px; font-size: 8.5px; line-height: 1.05; }
+    }
+
+    @media (max-height: 300px) {
+      .move-card { padding: 3px 30px 3px 5px; }
+      .move-close {
+        width: 22px;
+        height: 22px;
+        margin-right: -26px;
+        font-size: 14px;
+      }
+      .move-card h2 { font-size: 13px; }
+      .move-position { font-size: 8px; }
+      .outcome-badge { padding: 1px 4px; font-size: 7.5px; }
+      .move-list { gap: 1px; margin-top: 2px; }
+      .move-row { gap: .5px; padding: 2px 4px; }
+      .move-name { font-size: 9px; line-height: 1; }
+      .move-transition { font-size: 7.5px; line-height: 1; }
+    }
+
+    @media (max-height: 520px) and (min-aspect-ratio: 4 / 3) {
+      .move-card {
+        left: auto;
+        right: 4px;
+        bottom: 4px;
+        transform: none;
+        width: min(480px, 55vw);
+        max-height: calc(100svh - 8px);
+      }
+    }
+
+    /* 局面詳細は浮動ウィンドウではなく、画面全体を使う別画面として表示 */
+    .move-card {
+      inset: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      transform: none;
+      width: 100vw;
+      height: 100svh;
+      max-height: none;
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      overflow: hidden;
+      padding: clamp(10px, 2.4vmin, 28px);
+      padding-bottom: clamp(50px, 7.4vmin, 72px);
+      border: 0;
+      border-radius: 0;
+      background: #fff;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+
+    .move-close {
+      position: absolute;
+      top: clamp(8px, 2vmin, 22px);
+      right: clamp(8px, 2vmin, 22px);
+      float: none;
+      width: clamp(30px, 5vmin, 44px);
+      height: clamp(30px, 5vmin, 44px);
+      margin: 0;
+      font-size: clamp(18px, 3vmin, 25px);
+    }
+
+    .history-controls {
+      position: absolute;
+      z-index: 2;
+      top: auto;
+      right: clamp(8px, 2vmin, 22px);
+      bottom: clamp(8px, 2vmin, 22px);
+      left: clamp(8px, 2vmin, 22px);
+      display: grid;
+      grid-template-columns: auto auto auto auto;
+      justify-content: center;
+      align-items: center;
+      gap: clamp(4px, .8vmin, 8px);
+    }
+
+    .history-controls .best-toggle { justify-self: center; }
+
+    .history-button {
+      height: clamp(30px, 5vmin, 44px);
+      padding: 0 clamp(8px, 1.5vmin, 14px);
+      border: 1px solid #000;
+      border-radius: 999px;
+      color: #000;
+      background: #fff;
+      font-family: inherit;
+      font-size: clamp(11px, 1.8vmin, 15px);
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .history-button:hover:not(:disabled) {
+      color: #fff;
+      background: #000;
+    }
+
+    .history-button:disabled {
+      border-color: #bbb;
+      color: #aaa;
+      background: #eee;
+      cursor: default;
+    }
+
+    @media (max-width: 500px) {
+      .history-button {
+        width: auto;
+        padding: 0 clamp(6px, 1.8vw, 9px);
+      }
+
+      .history-label { display: inline; }
+    }
+
+    .move-meta {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      min-width: 0;
+      padding-right: 0;
+      gap: 0;
+      text-align: center;
+    }
+
+    .position-side,
+    .position-times {
+      color: #000;
+      font-size: clamp(18px, 3.6vmin, 32px);
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -.035em;
+    }
+
+    .position-own { justify-self: end; }
+    .position-times { justify-self: center; }
+
+    .position-right {
+      justify-self: start;
+      display: flex;
+      align-items: center;
+      gap: clamp(5px, 1.2vmin, 12px);
+      min-width: 0;
+    }
+
+    .move-card h2 {
+      font-size: clamp(18px, 3.6vmin, 32px);
+      line-height: 1.12;
+    }
+
+    .move-position {
+      margin-top: clamp(1px, .5vmin, 5px);
+      font-size: clamp(9px, 1.7vmin, 14px);
+      line-height: 1.1;
+      text-align: center;
+    }
+
+    .detail-subbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      min-width: 0;
+    }
+
+    .detail-subbar .move-position {
+      grid-column: 2;
+      margin: 0;
+    }
+
+    .best-toggle {
+      height: clamp(30px, 5vmin, 44px);
+      padding: 0 clamp(8px, 1.5vmin, 14px);
+      border: 1px solid #000;
+      border-radius: 999px;
+      color: #000;
+      background: #fff;
+      font-family: inherit;
+      font-size: clamp(10px, 1.7vmin, 14px);
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .best-toggle:disabled {
+      border-color: #bbb;
+      color: #888;
+      background: #e5e5e5;
+      cursor: default;
+    }
+
+    .outcome-badge {
+      padding: clamp(2px, .65vmin, 5px) clamp(6px, 1.2vmin, 11px);
+      font-size: clamp(9px, 1.6vmin, 13px);
+    }
+
+    .current-outcome {
+      padding: clamp(4px, .8vmin, 7px) clamp(11px, 2vmin, 19px);
+      font-size: clamp(13px, 2.2vmin, 20px);
+    }
+
+    .move-list {
+      min-height: 0;
+      height: 100%;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      gap: clamp(4px, 1.2vmin, 12px);
+      margin-top: clamp(5px, 1.5vmin, 14px);
+    }
+
+    .move-row {
+      min-width: 0;
+      min-height: 0;
+      align-content: center;
+      justify-items: center;
+      gap: clamp(2px, .8vmin, 7px);
+      padding: clamp(5px, 1.6vmin, 16px);
+      border-radius: clamp(8px, 1.5vmin, 15px);
+      overflow: hidden;
+      text-align: center;
+    }
+
+    .move-list.single-source .move-row {
+      transform: translateX(calc(50% + clamp(2px, .6vmin, 6px)));
+    }
+
+    .move-name {
+      font-size: clamp(12px, 2.4vmin, 21px);
+      line-height: 1.12;
+    }
+
+    .move-heading {
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+    }
+
+    .move-heading .move-name {
+      grid-column: 2;
+      text-align: center;
+    }
+
+    .move-heading .outcome-badge {
+      grid-column: 3;
+      justify-self: start;
+      margin-left: clamp(3px, .8vmin, 8px);
+    }
+
+    .move-transition {
+      justify-content: center;
+      gap: clamp(2px, .7vmin, 6px);
+      font-size: clamp(9px, 1.7vmin, 15px);
+      line-height: 1.12;
+      text-align: center;
+    }
+
+    .terminal-note {
+      display: grid;
+      place-items: center;
+      min-height: 0;
+      padding: clamp(8px, 2vmin, 20px);
+      font-size: clamp(14px, 3vmin, 25px);
+    }
+
+  </style>
+</head>
+<body>
+  <main class="table-only">
+    <div class="matrix-only" id="matrix" aria-label="行が自分、列が相手の局面表" aria-hidden="true"></div>
+    <aside class="move-card" id="detail" aria-live="polite" hidden></aside>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const PAIRS = [
+        [0, 1], [0, 2], [0, 3], [0, 4],
+        [1, 1], [1, 2], [1, 3], [1, 4],
+        [2, 2], [2, 3], [2, 4],
+        [3, 3], [3, 4], [4, 4]
+      ];
+      const PAIR_INDEX = new Map(PAIRS.map((pair, index) => [pair.join(","), index]));
+      const OUTCOMES = "LDLWLDLWLLLLDLWDWDDDDDDDDDDDDWWDDWDDDLDLDDWDDDDDDDDDDDDDDDDWDDDWDDDDDDWDWWDDDDDDDDDDDWWWDWDWDDDDDDWDDWDDDDDDDDDDWDWWDDWDDDDDDDWWWWDWWDDWDWDDWWWWWDWDDDDDDDWWWDDWDDDWDDDDWWWDDDDDDDDDDDWWDDWDDDDDDDDD";
+      const DISTANCES = "8-216-494682-27-1------------13--3---8-6--1----------------1---7------5-11-----------151-5-5------1--1----------9-15--5-------3117-77--9-9--19199-9-------513--3---7----119-----------13--3---------";
+      const matrix = document.querySelector("#matrix");
+      const detail = document.querySelector("#detail");
+      const cellByPosition = new Map();
+      let activeCell = null;
+      let detailHistory = [];
+      let detailHistoryIndex = -1;
+      let bestOnly = false;
+
+      function normalize(pair) {
+        return pair[0] <= pair[1] ? [...pair] : [pair[1], pair[0]];
+      }
+
+      function pairIndex(pair) {
+        return PAIR_INDEX.get(normalize(pair).join(","));
+      }
+
+      function isDead(pair) {
+        return pair[0] === 0 && pair[1] === 0;
+      }
+
+      function pairText(pair) {
+        const value = normalize(pair);
+        return value[0] === 0 ? String(value[1]) : `${value[0]}${value[1]}`;
+      }
+
+      function boardText(own, opponent) {
+        return `${pairText(own)}×${pairText(opponent)}`;
+      }
+
+      function positionKey(own, opponent) {
+        return `${pairIndex(own)}|${pairIndex(opponent)}`;
+      }
+
+      function outcomeFor(own, opponent) {
+        if (isDead(own)) return "L";
+        if (isDead(opponent)) return "W";
+        return OUTCOMES[pairIndex(own) * 14 + pairIndex(opponent)];
+      }
+
+      function distanceFor(own, opponent) {
+        if (isDead(own) || isDead(opponent)) return 0;
+        const value = DISTANCES[pairIndex(own) * 14 + pairIndex(opponent)];
+        return value === "-" ? null : Number(value);
+      }
+
+      function invertOutcome(outcome) {
+        return outcome === "W" ? "L" : outcome === "L" ? "W" : "D";
+      }
+
+      function outcomeText(outcome) {
+        return outcome === "W" ? "勝ち" : outcome === "D" ? "引き分け" : "負け";
+      }
+
+      function outcomeClass(outcome) {
+        return outcome === "W" ? "win" : outcome === "D" ? "draw" : "loss";
+      }
+
+      function filteredMoves(outcome, moves) {
+        if (!bestOnly) return moves;
+        if (outcome === "D") return moves.filter((move) => move.outcome === "D");
+
+        const sameOutcome = moves.filter((move) => move.outcome === outcome);
+        const distances = sameOutcome.map((move) =>
+          1 + (distanceFor(move.opponent, move.own) ?? 0)
+        );
+        const targetDistance = outcome === "W"
+          ? Math.min(...distances)
+          : Math.max(...distances);
+        return sameOutcome.filter((move, index) => distances[index] === targetDistance);
+      }
+
+      function addMove(moves, seen, own, opponent, name, rowKey) {
+        const nextOwn = normalize(own);
+        const nextOpponent = normalize(opponent);
+        const key = `${nextOwn.join(",")}|${nextOpponent.join(",")}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const outcome = invertOutcome(outcomeFor(nextOpponent, nextOwn));
+        moves.push({ own: nextOwn, opponent: nextOpponent, name, outcome, rowKey });
+      }
+
+      function legalMoves(ownValue, opponentValue) {
+        const own = normalize(ownValue);
+        const opponent = normalize(opponentValue);
+        const moves = [];
+        const seen = new Set();
+        if (isDead(own) || isDead(opponent)) return moves;
+
+        for (let sourceIndex = 0; sourceIndex < 2; sourceIndex += 1) {
+          const source = own[sourceIndex];
+          if (source === 0 || (sourceIndex === 1 && own[0] === own[1])) continue;
+          for (let targetIndex = 0; targetIndex < 2; targetIndex += 1) {
+            const target = opponent[targetIndex];
+            if (target === 0 || (targetIndex === 1 && opponent[0] === opponent[1])) continue;
+            const nextOpponent = [...opponent];
+            nextOpponent[targetIndex] = (target + source) % 5;
+            addMove(moves, seen, own, nextOpponent, `${source}で相手の${target}を攻撃`, `source:${source}`);
+          }
+        }
+
+        if ((own[0] === 0) !== (own[1] === 0)) {
+          const total = own[0] + own[1];
+          for (let left = 1; left < total; left += 1) {
+            const split = normalize([left, total - left]);
+            if (split[0] === own[0] && split[1] === own[1]) continue;
+            addMove(moves, seen, split, opponent, `${total}を${pairText(split)}に分ける`, `source:${total}`);
+          }
+        } else {
+          for (let sourceIndex = 0; sourceIndex < 2; sourceIndex += 1) {
+            if (sourceIndex === 1 && own[0] === own[1]) continue;
+            const targetIndex = 1 - sourceIndex;
+            const source = own[sourceIndex];
+            const target = own[targetIndex];
+            const nextOwn = [...own];
+            nextOwn[targetIndex] = (target + source) % 5;
+            addMove(moves, seen, nextOwn, opponent, `${source}で自分の${target}を攻撃`, `source:${source}`);
+          }
+        }
+
+        return moves;
+      }
+
+      function closeDetail() {
+        detail.hidden = true;
+        if (activeCell) activeCell.classList.remove("active");
+        activeCell = null;
+        detailHistory = [];
+        detailHistoryIndex = -1;
+      }
+
+      function openDetail(own, opponent, cell) {
+        detailHistory = [{ own: normalize(own), opponent: normalize(opponent), cell }];
+        detailHistoryIndex = 0;
+        showDetail(own, opponent, cell);
+      }
+
+      function pushDetail(own, opponent, cell) {
+        detailHistory = detailHistory.slice(0, detailHistoryIndex + 1);
+        detailHistory.push({ own: normalize(own), opponent: normalize(opponent), cell });
+        detailHistoryIndex += 1;
+        showDetail(own, opponent, cell);
+      }
+
+      function moveThroughHistory(step) {
+        const nextIndex = detailHistoryIndex + step;
+        if (nextIndex < 0 || nextIndex >= detailHistory.length) return;
+        detailHistoryIndex = nextIndex;
+        const state = detailHistory[detailHistoryIndex];
+        showDetail(state.own, state.opponent, state.cell);
+      }
+
+      function showDetail(own, opponent, cell) {
+        if (activeCell) activeCell.classList.remove("active");
+        activeCell = cell || null;
+        if (activeCell) activeCell.classList.add("active");
+
+        const outcome = outcomeFor(own, opponent);
+        const allMoves = legalMoves(own, opponent);
+        const visibleMoves = new Set(filteredMoves(outcome, allMoves));
+        const columns = [];
+        const columnByKey = new Map();
+        for (const move of allMoves) {
+          if (!columnByKey.has(move.rowKey)) {
+            columnByKey.set(move.rowKey, []);
+            columns.push(columnByKey.get(move.rowKey));
+          }
+          columnByKey.get(move.rowKey).push(move);
+        }
+        const arrangedMoves = columns.flatMap((column, columnIndex) =>
+          column.map((move, rowIndex) => ({ move, rowIndex, columnIndex }))
+        ).filter(({ move }) => visibleMoves.has(move));
+        detail.innerHTML = `
+          <div class="history-controls" aria-label="局面履歴">
+            <button class="history-button history-back" type="button" ${detailHistoryIndex <= 0 ? "disabled" : ""} aria-label="前の局面に戻る"><span class="history-arrow">←</span><span class="history-label"> 戻る</span></button>
+            <button class="history-button history-forward" type="button" ${detailHistoryIndex >= detailHistory.length - 1 ? "disabled" : ""} aria-label="次の局面に進む"><span class="history-arrow">→</span><span class="history-label"> 進む</span></button>
+            <button class="best-toggle show-all" type="button" ${!bestOnly ? "disabled" : ""}>すべての手</button>
+            <button class="best-toggle show-best" type="button" ${bestOnly ? "disabled" : ""}>最善手のみ</button>
+          </div>
+          <div class="move-meta" role="heading" aria-level="2">
+            <span class="position-side position-own">${pairText(own)}</span>
+            <span class="position-times">×</span>
+            <span class="position-right"><span class="position-side">${pairText(opponent)}</span><strong class="outcome-badge current-outcome ${outcomeClass(outcome)}">${outcomeText(outcome)}</strong></span>
+          </div>
+          <div class="detail-subbar">
+            <div class="move-position">自分×相手</div>
+          </div>
+          <div class="move-list${columns.length === 1 ? " single-source" : ""}">
+            ${arrangedMoves.length ? arrangedMoves.map(({ move, rowIndex, columnIndex }, moveIndex) => {
+              const terminal = isDead(move.opponent);
+              return terminal ? `
+                <div class="move-row terminal-move" style="grid-row:${rowIndex + 1};grid-column:${columnIndex + 1}">
+                  <div class="move-heading"><div class="move-name">${move.name}</div><strong class="outcome-badge ${outcomeClass(move.outcome)}">${outcomeText(move.outcome)}</strong></div>
+                  <div class="move-transition"><span>${boardText(own, opponent)} → ${boardText(move.own, move.opponent)}</span></div>
+                </div>
+              ` : `
+                <button class="move-row move-link" type="button" data-move-index="${moveIndex}" style="grid-row:${rowIndex + 1};grid-column:${columnIndex + 1}">
+                  <div class="move-heading"><div class="move-name">${move.name}</div><strong class="outcome-badge ${outcomeClass(move.outcome)}">${outcomeText(move.outcome)}</strong></div>
+                  <div class="move-transition"><span>${boardText(own, opponent)} → ${boardText(move.own, move.opponent)}</span></div>
+                </button>
+              `;
+            }).join("") : `<div class="terminal-note">手なし</div>`}
+          </div>
+        `;
+        detail.hidden = false;
+        detail.scrollTop = 0;
+        detail.querySelector(".history-back").addEventListener("click", () => moveThroughHistory(-1));
+        detail.querySelector(".history-forward").addEventListener("click", () => moveThroughHistory(1));
+        detail.querySelector(".show-all").addEventListener("click", () => {
+          if (!bestOnly) return;
+          bestOnly = false;
+          showDetail(own, opponent, cell);
+        });
+        detail.querySelector(".show-best").addEventListener("click", () => {
+          if (bestOnly) return;
+          bestOnly = true;
+          showDetail(own, opponent, cell);
+        });
+        detail.querySelectorAll(".move-link").forEach((button) => {
+          button.addEventListener("click", () => {
+            const move = arrangedMoves[Number(button.dataset.moveIndex)].move;
+            const nextOwn = move.opponent;
+            const nextOpponent = move.own;
+            const nextCell = isDead(nextOwn) || isDead(nextOpponent)
+              ? null
+              : cellByPosition.get(positionKey(nextOwn, nextOpponent));
+            pushDetail(nextOwn, nextOpponent, nextCell);
+          });
+        });
+      }
+
+      function renderMatrix() {
+        const fragment = document.createDocumentFragment();
+        const title = document.createElement("div");
+        title.className = "table-title";
+        title.textContent = "指スト定跡";
+        fragment.appendChild(title);
+
+        const corner = document.createElement("div");
+        corner.className = "table-corner";
+        corner.textContent = "自/相";
+        fragment.appendChild(corner);
+
+        for (const opponent of PAIRS) {
+          const axis = document.createElement("div");
+          axis.className = "table-axis";
+          axis.textContent = pairText(opponent);
+          fragment.appendChild(axis);
+        }
+
+        for (const own of PAIRS) {
+          const axis = document.createElement("div");
+          axis.className = "table-axis";
+          axis.textContent = pairText(own);
+          fragment.appendChild(axis);
+
+          for (const opponent of PAIRS) {
+            const outcome = outcomeFor(own, opponent);
+            const cell = document.createElement("button");
+            cell.type = "button";
+            cell.className = `board-cell state-${outcomeClass(outcome)}`;
+            cell.setAttribute("aria-label", `${boardText(own, opponent)}、${outcomeText(outcome)}`);
+            cell.title = `${boardText(own, opponent)} ${outcomeText(outcome)}`;
+            cell.addEventListener("click", () => openDetail(own, opponent, cell));
+            cellByPosition.set(positionKey(own, opponent), cell);
+            fragment.appendChild(cell);
+          }
+        }
+
+        matrix.replaceChildren(fragment);
+      }
+
+      renderMatrix();
+      openDetail([1, 1], [1, 1], cellByPosition.get(positionKey([1, 1], [1, 1])));
+    })();
+  </script>
+</body>
+</html>
